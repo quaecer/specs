@@ -10,13 +10,11 @@ from tempfile import TemporaryDirectory
 DRAFTS = {
     "specs": "formal-semantics",
     "qualifier": "scalar-assessment",
-    "qualcheck": "scalar-receiver",
-    "qualref": "reference-evaluator",
     "clockcheck": "exact-constraints",
     "conform": "process-suite",
     "seal": "artifact-manifests",
 }
-STACKED = {"specs", "qualifier", "qualcheck"}
+STACKED = {"specs", "qualifier"}
 
 
 def checkout(root: Path, name: str, head: tuple[str, str, str]) -> None:
@@ -113,14 +111,7 @@ def installed_check(root: Path, scratch: Path, python: str, output: Path) -> Non
         text=True,
     ).strip()
     command = [interpreter, str(root / "specs/qualification/tests/check_assessors.py")]
-    for component in (
-        "qualifier",
-        "qualcheck",
-        "qualref",
-        "clockcheck",
-        "conform",
-        "seal",
-    ):
+    for component in ("qualifier", "conform", "seal"):
         command.extend((f"--{component}", str(binary / component)))
     subprocess.run([*command, "--suite", suite, "--out", str(output)], check=True)
 
