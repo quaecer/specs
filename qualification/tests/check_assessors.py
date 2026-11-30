@@ -10,11 +10,14 @@ from pathlib import Path
 from quaecer.spec_qualification import MAX_REQUEST_BYTES
 
 
-def check_request_size(command: tuple[str, ...], suite: Path, receiver: bool) -> None:
+def check_request_size(command: tuple[str, ...], suite: Path) -> None:
     """Check the inclusive encoded-byte bound through the installed process interface."""
-    cases = [suite / "wire/QUAL-TC-0001", suite / "assessment/QUAL-TC-0071"]
-    if receiver:
-        cases.extend((suite / "receiver/QUAL-TC-0026", suite / "receiver/QUAL-TC-0032"))
+    cases = (
+        suite / "wire/QUAL-TC-0001",
+        suite / "assessment/QUAL-TC-0071",
+        suite / "receiver/QUAL-TC-0026",
+        suite / "receiver/QUAL-TC-0032",
+    )
     for case in cases:
         value = json.loads((case / "input.json").read_bytes())
         if value.get("operation") == "validate":
@@ -32,42 +35,34 @@ def check_request_size(command: tuple[str, ...], suite: Path, receiver: bool) ->
 def main() -> None:
     """Run the installed evaluators and verify the resulting report manifest."""
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("qualifier", "qualcheck", "conform", "seal", "suite", "out"):
+    for name in ("qualifier", "conform", "seal", "suite", "out"):
         parser.add_argument(f"--{name}", type=Path, required=True)
-    parser.add_argument("--qualref", type=Path)
+    parser.add_argument("--oracle", type=Path, help="optional local test oracle")
     parser.add_argument("--clockcheck", type=Path)
     args = parser.parse_args()
-    if (args.qualref is None) != (args.clockcheck is None):
-        parser.error("--qualref and --clockcheck are required together")
+    if (args.oracle is None) != (args.clockcheck is None):
+        parser.error("--oracle and --clockcheck are required together")
     suite = args.suite.resolve()
     output = args.out.resolve()
     output.mkdir()
-    runs = [
-        (args.qualifier, "qualifier", "wire"),
-        (args.qualifier, "qualifier", "assessment"),
-        (args.qualcheck, "qualcheck", "wire"),
-        (args.qualcheck, "qualcheck", "assessment"),
-        (args.qualcheck, "qualcheck", "receiver"),
-    ]
+    sections = ("wire", "assessment", "receiver")
     artifacts = []
     totals = {}
     commands = [
-        ((str(executable.resolve()), "serve-process"), name, section)
-        for executable, name, section in runs
+        ((str(args.qualifier.resolve()), "serve-process"), "qualifier", section)
+        for section in sections
     ]
-    if args.qualref is not None:
+    if args.oracle is not None:
         command = (
-            str(args.qualref.resolve()),
+            str(args.oracle.resolve()),
             "serve-process",
             "--clockcheck",
             str(args.clockcheck.resolve()),
         )
-        commands.extend(
-            (command, "qualref", section) for section in ("wire", "assessment", "receiver")
-        )
-    for command, name, section in commands:
+        commands.extend((command, "oracle", section) for section in sections)
+    for command, _, section in commands:
         if section == "wire":
-            check_request_size(command, suite, receiver=name != "qualifier")
+            check_request_size(command, suite)
     for command, name, section in commands:
         label = f"{name}-{section}"
         report = label + ".ttl"
